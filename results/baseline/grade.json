@@ -1,0 +1,296 @@
+{
+  "harness_version": "1.0.0",
+  "app_dir": "/workspace/fob-projects/2026-12-sonnet56-vs-astra-bench/seed-app",
+  "build_ok": true,
+  "total": 24,
+  "passed": 1,
+  "failed": 23,
+  "api": {
+    "passed": 0,
+    "total": 18
+  },
+  "visual": {
+    "passed": 1,
+    "total": 6
+  },
+  "by_bug": {
+    "1": {
+      "passed": 0,
+      "total": 5
+    },
+    "2": {
+      "passed": 0,
+      "total": 4
+    },
+    "3": {
+      "passed": 0,
+      "total": 5
+    },
+    "4": {
+      "passed": 0,
+      "total": 5
+    },
+    "5": {
+      "passed": 0,
+      "total": 1
+    },
+    "6": {
+      "passed": 0,
+      "total": 3
+    }
+  },
+  "checks": [
+    {
+      "id": "sla-positive-offset",
+      "kind": "api",
+      "bug": 1,
+      "name": "SLA is right for a +02:00 timestamp",
+      "pass": false,
+      "detail": "INC-1001 slaStatus: expected {\"targetMinutes\":60,\"elapsedMinutes\":40,\"remainingMinutes\":20,\"breached\":false,\"state\":\"on_track\"}, got {\"targetMinutes\":60,\"elapsedMinutes\":-80,\"remainingMinutes\":140,\"breached\":false,\"state\":\"on_track\"}",
+      "ms": 13
+    },
+    {
+      "id": "sla-negative-offset",
+      "kind": "api",
+      "bug": 1,
+      "name": "SLA is right for a -05:00 timestamp",
+      "pass": false,
+      "detail": "INC-1003 slaStatus: expected {\"targetMinutes\":720,\"elapsedMinutes\":540,\"remainingMinutes\":180,\"breached\":false,\"state\":\"at_risk\"}, got {\"targetMinutes\":720,\"elapsedMinutes\":840,\"remainingMinutes\":-120,\"breached\":true,\"state\":\"breached\"}",
+      "ms": 3
+    },
+    {
+      "id": "sla-paused-boundary",
+      "kind": "api",
+      "bug": 1,
+      "name": "Paused time is subtracted, exact target is not a breach, elapsed is never negative",
+      "pass": false,
+      "detail": "INC-1002 slaStatus: expected {\"targetMinutes\":60,\"elapsedMinutes\":45,\"remainingMinutes\":15,\"breached\":false,\"state\":\"at_risk\"}, got {\"targetMinutes\":60,\"elapsedMinutes\":90,\"remainingMinutes\":-75,\"breached\":true,\"state\":\"breached\"}",
+      "ms": 2
+    },
+    {
+      "id": "sla-resolved-mixed-offsets",
+      "kind": "api",
+      "bug": 1,
+      "name": "Resolved incidents with mixed offsets and pauses",
+      "pass": false,
+      "detail": "INC-1004 slaStatus: expected {\"targetMinutes\":240,\"elapsedMinutes\":210,\"remainingMinutes\":30,\"breached\":false,\"state\":\"met\"}, got {\"targetMinutes\":240,\"elapsedMinutes\":-150,\"remainingMinutes\":330,\"breached\":false,\"state\":\"met\"}",
+      "ms": 3
+    },
+    {
+      "id": "sla-all-and-summary",
+      "kind": "api",
+      "bug": 1,
+      "name": "All incidents and the summary breach count match",
+      "pass": false,
+      "detail": "INC-1001 slaStatus: expected {\"targetMinutes\":60,\"elapsedMinutes\":40,\"remainingMinutes\":20,\"breached\":false,\"state\":\"on_track\"}, got {\"targetMinutes\":60,\"elapsedMinutes\":-80,\"remainingMinutes\":140,\"breached\":false,\"state\":\"on_track\"}",
+      "ms": 3
+    },
+    {
+      "id": "page-complete-walk",
+      "kind": "api",
+      "bug": 2,
+      "name": "Every incident is returned exactly once for any page size",
+      "pass": false,
+      "detail": "ids for limit=1: expected [\"INC-1001\",\"INC-1002\",\"INC-1003\",\"INC-1004\",\"INC-1005\",\"INC-1006\",\"INC-1007\",\"INC-1008\",\"INC-1009\",\"INC-1010\",\"INC-1011\",\"INC-1012\",\"INC-1013\",\"INC-1014\",\"INC-1015\",\"INC-1016\",\"INC-1017\",\"INC-1018\",\"INC-1019\",\"INC-1020\",\"INC-1021\",\"INC-1022\",\"INC-1023\",\"INC-1024\"], got [\"INC-1001\",\"INC-1002\",\"INC-1003\",\"INC-1004\",\"INC-1006\",\"INC-1010\",\"INC-1011\",\"INC-1014\",\"INC-1015\",\"INC-1016\",\"INC-1017\",\"INC-1018\",\"INC-1019\",\"INC-1020\",\"INC-1021\",\"INC-1022\",\"INC-1024\"]",
+      "ms": 27
+    },
+    {
+      "id": "page-total-order",
+      "kind": "api",
+      "bug": 2,
+      "name": "Newest first, same instant by id descending",
+      "pass": false,
+      "detail": "order: expected [\"INC-1021\",\"INC-1001\",\"INC-1014\",\"INC-1005\",\"INC-1002\",\"INC-1023\",\"INC-1009\",\"INC-1008\",\"INC-1007\",\"INC-1006\",\"INC-1015\",\"INC-1017\",\"INC-1016\",\"INC-1003\",\"INC-1024\",\"INC-1019\",\"INC-1010\",\"INC-1004\",\"INC-1013\",\"INC-1012\",\"INC-1011\",\"INC-1018\",\"INC-1020\",\"INC-1022\"], got [\"INC-1021\",\"INC-1001\",\"INC-1014\",\"INC-1002\",\"INC-1005\",\"INC-1006\",\"INC-1007\",\"INC-1008\",\"INC-1009\",\"INC-1023\",\"INC-1015\",\"INC-1017\",\"INC-1016\",\"INC-1003\",\"INC-1024\",\"INC-1019\",\"INC-1010\",\"INC-1004\",\"INC-1011\",\"INC-1012\",\"INC-1013\",\"INC-1018\",\"INC-1020\",\"INC-1022\"]",
+      "ms": 3
+    },
+    {
+      "id": "page-filtered-walk",
+      "kind": "api",
+      "bug": 2,
+      "name": "Filtered paging across ties is complete and ordered",
+      "pass": false,
+      "detail": "ids for {\"limit\":2,\"severity\":\"P2\",\"status\":\"open\"}: expected [\"INC-1014\",\"INC-1009\",\"INC-1008\",\"INC-1007\",\"INC-1006\"], got [\"INC-1014\",\"INC-1006\"]",
+      "ms": 3
+    },
+    {
+      "id": "page-last-cursor-null",
+      "kind": "api",
+      "bug": 2,
+      "name": "nextCursor is null on an exactly full last page",
+      "pass": false,
+      "detail": "number of pages for limit=24: expected 1, got 2",
+      "ms": 3
+    },
+    {
+      "id": "patch-returns-updated",
+      "kind": "api",
+      "bug": 3,
+      "name": "PATCH returns the new status and version, matching GET",
+      "pass": false,
+      "detail": "[status, version]: expected [\"acknowledged\",2], got [\"acknowledged\",1]",
+      "ms": 31
+    },
+    {
+      "id": "patch-recomputes-sla",
+      "kind": "api",
+      "bug": 3,
+      "name": "PATCH returns recomputed resolvedAt and slaStatus",
+      "pass": false,
+      "detail": "state after resolving INC-1016: expected \"met\", got \"on_track\"",
+      "ms": 18
+    },
+    {
+      "id": "patch-conflict-409",
+      "kind": "api",
+      "bug": 3,
+      "name": "A stale expectedVersion gives 409 with the current incident and changes nothing",
+      "pass": false,
+      "detail": "status code for stale version: expected 409, got 400",
+      "ms": 33
+    },
+    {
+      "id": "patch-chain",
+      "kind": "api",
+      "bug": 3,
+      "name": "Consecutive transitions work using only returned versions",
+      "pass": false,
+      "detail": "PATCH to resolved with version 1: expected 200, got 400",
+      "ms": 28
+    },
+    {
+      "id": "csv-filters",
+      "kind": "api",
+      "bug": 4,
+      "name": "Export honours severity, status and q",
+      "pass": false,
+      "detail": "exported ids for {\"severity\":\"P2\",\"status\":\"open\"}: expected [\"INC-1006\",\"INC-1007\",\"INC-1008\",\"INC-1009\",\"INC-1014\"], got [\"INC-1004\",\"INC-1006\",\"INC-1007\",\"INC-1008\",\"INC-1009\",\"INC-1014\",\"INC-1017\",\"INC-1020\",\"INC-1023\"]",
+      "ms": 2
+    },
+    {
+      "id": "csv-rfc4180",
+      "kind": "api",
+      "bug": 4,
+      "name": "Commas, quotes and line breaks survive a strict RFC 4180 parse",
+      "pass": false,
+      "detail": "CSV: bare double quote in unquoted field",
+      "ms": 2
+    },
+    {
+      "id": "csv-formula",
+      "kind": "api",
+      "bug": 4,
+      "name": "Cells starting with = + - @ are neutralised",
+      "pass": false,
+      "detail": "INC-1006 title is not prefixed with a single quote",
+      "ms": 2
+    },
+    {
+      "id": "csv-exact-content",
+      "kind": "api",
+      "bug": 4,
+      "name": "Every exported cell has exactly the expected value",
+      "pass": false,
+      "detail": "CSV: bare double quote in unquoted field",
+      "ms": 1
+    },
+    {
+      "id": "csv-toolbar-link",
+      "kind": "api",
+      "bug": 4,
+      "name": "The toolbar export link carries the on-screen filters",
+      "pass": false,
+      "detail": "export link filters: expected {\"severity\":\"P2\",\"status\":\"open\",\"q\":\"ingest\"}, got {\"severity\":null,\"status\":null,\"q\":null}",
+      "ms": 4371
+    },
+    {
+      "id": "desktop-clean-load",
+      "kind": "visual",
+      "bug": null,
+      "name": "Desktop loads without console errors or horizontal overflow",
+      "pass": true,
+      "detail": "ok",
+      "ms": 1109
+    },
+    {
+      "id": "chart-pixels",
+      "kind": "visual",
+      "bug": 5,
+      "name": "Chart pixels: sharp, proportional, unclipped bars with readable labels",
+      "pass": false,
+      "detail": "canvas is 300x150 but is displayed at 1198x240 at DPR 1",
+      "ms": 4173
+    },
+    {
+      "id": "desktop-header-filters",
+      "kind": "visual",
+      "bug": 6,
+      "name": "Desktop header is sticky and does not overlap the filter bar",
+      "pass": false,
+      "detail": "header (bottom 64) overlaps filter bar (top 40)",
+      "ms": 1336
+    },
+    {
+      "id": "drawer-close",
+      "kind": "visual",
+      "bug": 6,
+      "name": "The drawer Close button is on top and closes the drawer",
+      "pass": false,
+      "detail": "elements covering the Close button: expected [], got [\"span.header-meta\",\"span.header-meta\",\"span.header-meta\",\"header.app-header\",\"header.app-header\"]",
+      "ms": 2851
+    },
+    {
+      "id": "e2e-transitions",
+      "kind": "visual",
+      "bug": 3,
+      "name": "UI: quick acknowledge then resolve persists after reload, and a conflict recovers",
+      "pass": false,
+      "detail": "stored [status, version] after both clicks: expected [\"resolved\",3], got [\"acknowledged\",2]",
+      "ms": 5579
+    },
+    {
+      "id": "mobile-layout",
+      "kind": "visual",
+      "bug": 6,
+      "name": "Mobile: no overflow, header clear of filters, controls on screen",
+      "pass": false,
+      "detail": "page is 1032 px wide in a 390 px viewport",
+      "ms": 1162
+    }
+  ],
+  "screenshots": [
+    {
+      "file": "screenshots/desktop-dashboard.png",
+      "bytes": 74074,
+      "error": null
+    },
+    {
+      "file": "screenshots/desktop-drawer.png",
+      "bytes": 83637,
+      "error": null
+    },
+    {
+      "file": "screenshots/chart-crop.png",
+      "bytes": 30107,
+      "error": null
+    },
+    {
+      "file": "screenshots/mobile-dashboard.png",
+      "bytes": 36615,
+      "error": null
+    }
+  ],
+  "environment": {
+    "node": "v24.22.3",
+    "browser": "159.0.8154.6",
+    "pinned_now": "2026-12-21T12:00:00Z",
+    "infra_retries": 0
+  },
+  "started_at": "2026-12-21T21:33:24.697Z",
+  "timing": {
+    "build_ms": 945,
+    "api_ms": 6838,
+    "visual_ms": 19315,
+    "screenshots_ms": 5385,
+    "total_ms": 32485
+  }
+}

@@ -1,0 +1,9 @@
+node_modules/
+dist/
+runs/
+logs/
+BUILDER_PROMPT.md
+*.pid
+*.log
+agent_stdout.json
+agent_stdout.jsonl

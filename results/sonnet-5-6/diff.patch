@@ -1,0 +1,773 @@
+diff --git a/client/src/App.tsx b/client/src/App.tsx
+index 440abda..fcff1ef 100644
+--- a/client/src/App.tsx
++++ b/client/src/App.tsx
+@@ -1,4 +1,4 @@
+-import { useEffect, useState } from 'react';
++import { useCallback, useEffect, useRef, useState } from 'react';
+ import type { IncidentFilters, SlaDay, Status, Summary } from '../../shared/src/types.ts';
+ import { fetchSlaDaily, fetchSummary } from './api.ts';
+ import { IncidentDetailDrawer } from './components/IncidentDetailDrawer.tsx';
+@@ -13,20 +13,40 @@ export function App() {
+   const [selectedId, setSelectedId] = useState<string | null>(null);
+   const [summary, setSummary] = useState<Summary | null>(null);
+   const [days, setDays] = useState<SlaDay[]>([]);
+-  const { items, total, hasMore, error, loadMore, updateStatus } = useIncidents(filters);
++  const { items, total, hasMore, error, notice, dismissNotice, loadMore, updateStatus } =
++    useIncidents(filters);
++  const summaryRequest = useRef(0);
++
++  // Only the most recently requested summary is shown, whatever order responses arrive in.
++  const refreshSummary = useCallback(() => {
++    const request = ++summaryRequest.current;
++    fetchSummary().then(
++      (next) => request === summaryRequest.current && setSummary(next),
++      () => undefined,
++    );
++  }, []);
+ 
+   useEffect(() => {
+-    fetchSummary().then(setSummary, () => setSummary(null));
++    refreshSummary();
+     fetchSlaDaily().then(({ days }) => setDays(days), () => setDays([]));
+-  }, []);
++  }, [refreshSummary]);
+ 
+   const selected = items.find((item) => item.id === selectedId) ?? null;
+ 
+   async function changeStatus(id: string, status: Status) {
+     await updateStatus(id, status);
+-    fetchSummary().then(setSummary, () => undefined);
++    refreshSummary();
+   }
+ 
++  function select(id: string | null) {
++    dismissNotice();
++    setSelectedId(id);
++  }
++
++  // The drawer covers the page, so a notice about the open incident is shown inside it.
++  const drawerNotice = selected && notice?.id === selected.id ? notice.message : null;
++  const pageNotice = error ?? (drawerNotice ? null : (notice?.message ?? null));
++
+   return (
+     <div className="app">
+       <header className="app-header" data-testid="app-header">
+@@ -39,9 +59,9 @@ export function App() {
+ 
+       <main className="app-main">
+         <Toolbar filters={filters} onChange={setFilters} />
+-        {error && (
++        {pageNotice && (
+           <p className="notice" role="alert" data-testid="notice">
+-            {error}
++            {pageNotice}
+           </p>
+         )}
+         <SummaryCards summary={summary} />
+@@ -51,12 +71,13 @@ export function App() {
+           total={total}
+           hasMore={hasMore}
+           onLoadMore={loadMore}
+-          onOpen={setSelectedId}
++          onOpen={select}
+         />
+         {selected && (
+           <IncidentDetailDrawer
+             incident={selected}
+-            onClose={() => setSelectedId(null)}
++            notice={drawerNotice}
++            onClose={() => select(null)}
+             onStatusChange={changeStatus}
+           />
+         )}
+diff --git a/client/src/api.ts b/client/src/api.ts
+index 33e35cb..6efa323 100644
+--- a/client/src/api.ts
++++ b/client/src/api.ts
+@@ -41,6 +41,8 @@ export function fetchIncidents(
+   return request(`/api/incidents?${params}`, { signal });
+ }
+ 
++export const fetchIncident = (id: string) => request<Incident>(`/api/incidents/${id}`);
++
+ export function patchIncident(
+   id: string,
+   change: { status: Status; expectedVersion: number },
+diff --git a/client/src/components/IncidentDetailDrawer.tsx b/client/src/components/IncidentDetailDrawer.tsx
+index 26711bc..408431c 100644
+--- a/client/src/components/IncidentDetailDrawer.tsx
++++ b/client/src/components/IncidentDetailDrawer.tsx
+@@ -3,11 +3,12 @@ import { SLA_LABELS, STATUS_LABELS, formatDateTime, formatMinutes } from '../for
+ 
+ interface Props {
+   incident: Incident;
++  notice: string | null;
+   onClose: () => void;
+   onStatusChange: (id: string, status: Status) => void;
+ }
+ 
+-export function IncidentDetailDrawer({ incident, onClose, onStatusChange }: Props) {
++export function IncidentDetailDrawer({ incident, notice, onClose, onStatusChange }: Props) {
+   const { slaStatus } = incident;
+   return (
+     <aside className="detail-drawer" data-testid="detail-drawer" role="dialog" aria-label={incident.id}>
+@@ -17,6 +18,11 @@ export function IncidentDetailDrawer({ incident, onClose, onStatusChange }: Prop
+           Close
+         </button>
+       </div>
++      {notice && (
++        <p className="notice" role="alert" data-testid="notice">
++          {notice}
++        </p>
++      )}
+       <h2 className="drawer-title">{incident.title}</h2>
+       <p>{incident.description}</p>
+       <dl className="facts">
+diff --git a/client/src/components/SlaChart.tsx b/client/src/components/SlaChart.tsx
+index 92a3f26..f36f715 100644
+--- a/client/src/components/SlaChart.tsx
++++ b/client/src/components/SlaChart.tsx
+@@ -3,55 +3,67 @@ import type { SlaDay } from '../../../shared/src/types.ts';
+ 
+ const TOTAL_COLOR = '#3b82f6';
+ const MET_COLOR = '#10b981';
+-const PADDING = { top: 16, right: 16, bottom: 28, left: 36 };
++const PADDING = { top: 12, right: 8, bottom: 40 };
++const FONT = '11px system-ui, -apple-system, sans-serif';
+ 
+-const dayLabel = new Intl.DateTimeFormat('en-GB', {
+-  weekday: 'long',
++const weekday = new Intl.DateTimeFormat('en-GB', { weekday: 'short', timeZone: 'UTC' });
++const dayMonth = new Intl.DateTimeFormat('en-GB', {
+   day: 'numeric',
+-  month: 'long',
++  month: 'short',
+   timeZone: 'UTC',
+ });
+ 
+ function draw(canvas: HTMLCanvasElement, days: SlaDay[]) {
+   const ctx = canvas.getContext('2d');
+-  const container = canvas.parentElement;
+-  if (!ctx || !container) return;
++  const { width, height } = canvas.getBoundingClientRect();
++  if (!ctx || width === 0 || height === 0) return;
+ 
+-  const width = container.clientWidth;
+-  const height = container.clientHeight;
++  // Back the canvas with one pixel per device pixel, then draw in CSS pixels.
++  const ratio = window.devicePixelRatio || 1;
++  canvas.width = Math.round(width * ratio);
++  canvas.height = Math.round(height * ratio);
++  ctx.setTransform(canvas.width / width, 0, 0, canvas.height / height, 0, 0);
++  ctx.font = FONT;
++
++  // Whole-number grid steps, with the axis ending at the first step at or above the peak.
++  const peak = Math.max(...days.flatMap((day) => [day.total, day.met]), 1);
++  const step = Math.ceil(peak / 5);
++  const max = Math.ceil(peak / step) * step;
++
++  const left = Math.ceil(ctx.measureText(String(max)).width) + 12;
++  const plotWidth = width - left - PADDING.right;
+   const plotHeight = height - PADDING.top - PADDING.bottom;
+-  const plotWidth = width - PADDING.left - PADDING.right;
+-  const max = Math.max(...days.map((day) => day.total), 1);
++  const baseline = PADDING.top + plotHeight;
+   const slot = plotWidth / days.length;
+-  const barWidth = slot * 0.28;
+-
+-  ctx.clearRect(0, 0, width, height);
+-  ctx.font = '12px system-ui, sans-serif';
++  const barWidth = slot * 0.3;
+ 
+   // Horizontal grid with y-axis labels.
+   ctx.textAlign = 'right';
+   ctx.textBaseline = 'middle';
+-  for (let step = 0; step <= 4; step++) {
+-    const y = PADDING.top + (plotHeight * step) / 4;
+-    ctx.fillStyle = '#e2e8f0';
+-    ctx.fillRect(PADDING.left, y, plotWidth, 1);
++  for (let value = 0; value <= max; value += step) {
++    const y = baseline - (value / max) * plotHeight;
++    ctx.fillStyle = value === 0 ? '#94a3b8' : '#e2e8f0';
++    ctx.fillRect(left, y, plotWidth, 1);
+     ctx.fillStyle = '#64748b';
+-    ctx.fillText(String(Math.round((max * step) / 4)), PADDING.left - 8, y);
++    ctx.fillText(String(value), left - 8, y);
+   }
+ 
++  ctx.textAlign = 'center';
++  ctx.textBaseline = 'top';
+   days.forEach((day, index) => {
+-    const x = PADDING.left + slot * index + slot / 2;
+-    const totalHeight = (day.total / max) * plotHeight;
+-    const metHeight = (day.met / max) * plotHeight;
+-
+-    ctx.fillStyle = TOTAL_COLOR;
+-    ctx.fillRect(x - barWidth, PADDING.top + totalHeight, barWidth, plotHeight);
+-    ctx.fillStyle = MET_COLOR;
+-    ctx.fillRect(x, PADDING.top + metHeight, barWidth, plotHeight);
++    const center = left + slot * (index + 0.5);
++    const bar = (value: number, x: number, color: string) => {
++      const barHeight = (value / max) * plotHeight;
++      ctx.fillStyle = color;
++      ctx.fillRect(x, baseline - barHeight, barWidth, barHeight);
++    };
++    bar(day.total, center - barWidth, TOTAL_COLOR);
++    bar(day.met, center, MET_COLOR);
+ 
++    const date = new Date(day.date);
+     ctx.fillStyle = '#64748b';
+-    ctx.textAlign = 'left';
+-    ctx.fillText(dayLabel.format(new Date(day.date)), x - barWidth, height - 4);
++    ctx.fillText(weekday.format(date), center, baseline + 8, slot - 2);
++    ctx.fillText(dayMonth.format(date), center, baseline + 22, slot - 2);
+   });
+ }
+ 
+@@ -59,7 +71,27 @@ export function SlaChart({ days }: { days: SlaDay[] }) {
+   const canvasRef = useRef<HTMLCanvasElement>(null);
+ 
+   useEffect(() => {
+-    if (canvasRef.current && days.length > 0) draw(canvasRef.current, days);
++    const canvas = canvasRef.current;
++    if (!canvas || days.length === 0) return;
++    const redraw = () => draw(canvas, days);
++    // Fires once on observe, then whenever the card changes size.
++    const observer = new ResizeObserver(redraw);
++    observer.observe(canvas);
++    // Zooming or moving to another screen changes the pixel ratio without resizing.
++    let query: MediaQueryList;
++    const watchRatio = () => {
++      query = window.matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`);
++      query.addEventListener('change', onRatioChange, { once: true });
++    };
++    const onRatioChange = () => {
++      redraw();
++      watchRatio();
++    };
++    watchRatio();
++    return () => {
++      observer.disconnect();
++      query.removeEventListener('change', onRatioChange);
++    };
+   }, [days]);
+ 
+   return (
+diff --git a/client/src/components/Toolbar.tsx b/client/src/components/Toolbar.tsx
+index 8d2fc3e..c7031f6 100644
+--- a/client/src/components/Toolbar.tsx
++++ b/client/src/components/Toolbar.tsx
+@@ -1,5 +1,6 @@
+ import { SEVERITIES, STATUSES } from '../../../shared/src/types.ts';
+ import type { IncidentFilters, Severity, Status } from '../../../shared/src/types.ts';
++import { filterParams } from '../api.ts';
+ import { STATUS_LABELS } from '../format.ts';
+ 
+ interface Props {
+@@ -49,7 +50,7 @@ export function Toolbar({ filters, onChange }: Props) {
+           </option>
+         ))}
+       </select>
+-      <a className="button" data-testid="export-csv" href="/api/incidents/export.csv" download>
++      <a className="button" data-testid="export-csv" href={`/api/incidents/export.csv?${filterParams(filters)}`} download>
+         Export CSV
+       </a>
+     </section>
+diff --git a/client/src/hooks/useIncidents.ts b/client/src/hooks/useIncidents.ts
+index 2491d3d..8e58d73 100644
+--- a/client/src/hooks/useIncidents.ts
++++ b/client/src/hooks/useIncidents.ts
+@@ -1,18 +1,49 @@
+-import { useCallback, useEffect, useState } from 'react';
++import { useCallback, useEffect, useRef, useState } from 'react';
+ import type { Incident, IncidentFilters, Status } from '../../../shared/src/types.ts';
+-import { fetchIncidents, patchIncident } from '../api.ts';
++import { ApiError, fetchIncident, fetchIncidents, patchIncident } from '../api.ts';
++
++/** Status changes of one incident, sent one at a time. */
++interface UpdateQueue {
++  /** Version the next request expects. */
++  version: number;
++  tail: Promise<void>;
++  waiting: number;
++  failed: boolean;
++}
++
++export interface Notice {
++  id: string;
++  message: string;
++}
+ 
+ export function useIncidents(filters: IncidentFilters) {
+   const [items, setItems] = useState<Incident[]>([]);
+   const [total, setTotal] = useState(0);
+   const [nextCursor, setNextCursor] = useState<string | null>(null);
+   const [error, setError] = useState<string | null>(null);
++  const [notice, setNotice] = useState<Notice | null>(null);
++  /** Requested statuses that the server hasn't confirmed yet, by incident id. */
++  const [pending, setPending] = useState<Record<string, Status>>({});
++  const queues = useRef(new Map<string, UpdateQueue>());
++  /** Incidents as last returned by an update, so a slower list response can't roll them back. */
++  const updates = useRef(new Map<string, Incident>());
++  /** Bumped when the filters change, to discard pages requested for earlier filters. */
++  const generation = useRef(0);
++  const loadingMore = useRef(false);
++
++  const newest = useCallback((item: Incident) => {
++    const known = updates.current.get(item.id);
++    return known && known.version > item.version ? known : item;
++  }, []);
+ 
+   useEffect(() => {
+     const controller = new AbortController();
++    generation.current += 1;
++    loadingMore.current = false;
++    setNextCursor(null);
+     fetchIncidents(filters, null, controller.signal)
+       .then((page) => {
+-        setItems(page.items);
++        setItems(page.items.map(newest));
+         setTotal(page.total);
+         setNextCursor(page.nextCursor);
+         setError(null);
+@@ -21,38 +52,91 @@ export function useIncidents(filters: IncidentFilters) {
+         if (err.name !== 'AbortError') setError('Could not load incidents.');
+       });
+     return () => controller.abort();
+-  }, [filters]);
++  }, [filters, newest]);
+ 
+   const loadMore = useCallback(async () => {
+-    if (!nextCursor) return;
++    if (!nextCursor || loadingMore.current) return;
++    const requested = generation.current;
++    loadingMore.current = true;
+     try {
+       const page = await fetchIncidents(filters, nextCursor);
+-      setItems((current) => [...current, ...page.items]);
++      if (requested !== generation.current) return;
++      setItems((current) => [...current, ...page.items.map(newest)]);
++      setTotal(page.total);
+       setNextCursor(page.nextCursor);
++      setError(null);
+     } catch {
+-      setError('Could not load more incidents.');
++      if (requested === generation.current) setError('Could not load more incidents.');
++    } finally {
++      if (requested === generation.current) loadingMore.current = false;
+     }
+-  }, [filters, nextCursor]);
++  }, [filters, nextCursor, newest]);
+ 
+   const updateStatus = useCallback(
+-    async (id: string, status: Status) => {
++    (id: string, status: Status): Promise<void> => {
+       const target = items.find((item) => item.id === id);
+-      if (!target) return;
+-      const previous = items;
+-      setError(null);
+-      setItems((current) => current.map((item) => (item.id === id ? { ...item, status } : item)));
+-      try {
+-        const updated = await patchIncident(id, { status, expectedVersion: target.version });
+-        setItems((current) =>
+-          current.map((item) => (item.id === id ? { ...item, status: updated.status } : item)),
+-        );
+-      } catch {
+-        setItems(previous);
+-        setError('Could not update the incident.');
+-      }
++      if (!target) return Promise.resolve();
++
++      const queue: UpdateQueue = queues.current.get(id) ?? {
++        version: target.version,
++        tail: Promise.resolve(),
++        waiting: 0,
++        failed: false,
++      };
++      queues.current.set(id, queue);
++      queue.waiting += 1;
++      setNotice(null);
++      setPending((current) => ({ ...current, [id]: status }));
++
++      const apply = (incident: Incident) => {
++        updates.current.set(id, incident);
++        setItems((current) => current.map((item) => (item.id === id ? incident : item)));
++      };
++      const settle = () => {
++        queues.current.delete(id);
++        setPending(({ [id]: _settled, ...rest }) => rest);
++      };
++
++      queue.tail = queue.tail.then(async () => {
++        // An earlier change failed, so the ones queued behind it are dropped.
++        if (queue.failed) return;
++        try {
++          const updated = await patchIncident(id, { status, expectedVersion: queue.version });
++          queue.version = updated.version;
++          apply(updated);
++          queue.waiting -= 1;
++          if (queue.waiting === 0) settle();
++        } catch (err) {
++          queue.failed = true;
++          const conflict = err instanceof ApiError && err.status === 409;
++          const current = conflict
++            ? (err.body.current as Incident)
++            : await fetchIncident(id).catch(() => null);
++          settle();
++          if (current) apply(current);
++          setNotice({
++            id,
++            message: conflict
++              ? `${id} was changed by someone else. Showing the latest version; your change was not applied.`
++              : `Could not update ${id}.`,
++          });
++        }
++      });
++      return queue.tail;
+     },
+-    [filters, items.length],
++    [items],
+   );
+ 
+-  return { items, total, hasMore: nextCursor !== null, error, loadMore, updateStatus };
++  const dismissNotice = useCallback(() => setNotice(null), []);
++
++  return {
++    items: items.map((item) => (pending[item.id] ? { ...item, status: pending[item.id] } : item)),
++    total,
++    hasMore: nextCursor !== null,
++    error,
++    notice,
++    dismissNotice,
++    loadMore,
++    updateStatus,
++  };
+ }
+diff --git a/client/src/styles.css b/client/src/styles.css
+index 2e74ce7..cb7ae52 100644
+--- a/client/src/styles.css
++++ b/client/src/styles.css
+@@ -65,13 +65,12 @@ h2 {
+ 
+ /* Layout */
+ .app-main {
+-  position: relative;
+-  z-index: 1;
+   display: grid;
++  grid-template-columns: minmax(0, 1fr);
+   gap: 16px;
+   max-width: 1280px;
+-  margin: -24px auto 0;
+-  padding: 0 24px 32px;
++  margin: 0 auto;
++  padding: 16px 24px 32px;
+ }
+ 
+ .card {
+@@ -84,6 +83,7 @@ h2 {
+   display: flex;
+   align-items: center;
+   justify-content: space-between;
++  flex-wrap: wrap;
+   gap: 12px;
+   padding: 14px 16px;
+ }
+@@ -141,6 +141,7 @@ h2 {
+ 
+ .toolbar {
+   display: flex;
++  flex-wrap: wrap;
+   gap: 10px;
+   padding: 12px;
+   border: 1px solid var(--border);
+@@ -149,7 +150,8 @@ h2 {
+ }
+ 
+ .toolbar-search {
+-  flex: 1 0 320px;
++  flex: 1 1 320px;
++  min-width: 0;
+ }
+ 
+ .toolbar select {
+@@ -201,11 +203,14 @@ h2 {
+ }
+ 
+ .chart-frame {
++  position: relative;
+   height: 240px;
+   margin: 0 16px 16px;
+ }
+ 
+ .chart-frame canvas {
++  position: absolute;
++  inset: 0;
+   display: block;
+   width: 100%;
+   height: 100%;
+@@ -280,7 +285,7 @@ h2 {
+   top: 0;
+   right: 0;
+   bottom: 0;
+-  z-index: 50;
++  z-index: 200;
+   width: min(420px, 100vw);
+   padding: 14px 24px 24px;
+   overflow-y: auto;
+@@ -296,6 +301,10 @@ h2 {
+   margin-bottom: 18px;
+ }
+ 
++.detail-drawer .notice {
++  margin-bottom: 16px;
++}
++
+ .drawer-title {
+   font-size: 19px;
+   line-height: 1.3;
+@@ -320,3 +329,67 @@ h2 {
+   display: flex;
+   gap: 10px;
+ }
++
++/* Narrow screens: each incident becomes a stacked card, so nothing needs sideways scrolling. */
++@media (max-width: 1100px) {
++  .incident-table,
++  .incident-table tbody {
++    display: block;
++    min-width: 0;
++  }
++
++  .incident-table thead {
++    display: none;
++  }
++
++  .incident-table tr {
++    display: flex;
++    flex-wrap: wrap;
++    align-items: center;
++    gap: 6px 10px;
++    padding: 12px 16px;
++    border-top: 1px solid var(--border);
++  }
++
++  .incident-table td {
++    min-width: 0;
++    padding: 0;
++    border: 0;
++    overflow-wrap: anywhere;
++  }
++
++  .incident-table .cell-title {
++    order: -1;
++    flex-basis: 100%;
++  }
++
++  .incident-table .cell-remaining::before {
++    content: 'Remaining ';
++    color: var(--muted);
++  }
++
++  .incident-table .cell-action {
++    margin-left: auto;
++  }
++}
++
++@media (max-width: 600px) {
++  .app-header,
++  .app-main {
++    padding-left: 12px;
++    padding-right: 12px;
++  }
++
++  .toolbar-search {
++    flex-basis: 100%;
++  }
++
++  .toolbar select {
++    flex: 1 1 130px;
++    min-width: 0;
++  }
++
++  .toolbar .button {
++    flex: 1 0 100%;
++  }
++}
+diff --git a/server/src/export.ts b/server/src/export.ts
+index bcb535f..3b679a5 100644
+--- a/server/src/export.ts
++++ b/server/src/export.ts
+@@ -12,7 +12,14 @@ const COLUMNS = [
+   'pausedMinutes',
+ ] as const satisfies readonly (keyof IncidentRecord)[];
+ 
++function toCell(value: string | number | null): string {
++  let text = String(value ?? '');
++  // Stop spreadsheets from evaluating the cell as a formula.
++  if (/^[=+\-@]/.test(text)) text = `'${text}`;
++  return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
++}
++
+ export function toCsv(records: IncidentRecord[]): string {
+-  const rows = records.map((record) => COLUMNS.map((column) => record[column] ?? '').join(','));
+-  return [COLUMNS.join(','), ...rows].join('\n') + '\n';
++  const rows = records.map((record) => COLUMNS.map((column) => toCell(record[column])).join(','));
++  return [COLUMNS.join(','), ...rows].join('\r\n') + '\r\n';
+ }
+diff --git a/server/src/routes.ts b/server/src/routes.ts
+index bbcee93..5ad4dc1 100644
+--- a/server/src/routes.ts
++++ b/server/src/routes.ts
+@@ -12,6 +12,7 @@ import type {
+ import { now } from './clock.ts';
+ import { toCsv } from './export.ts';
+ import { computeSlaStatus } from './sla.ts';
++import { VersionConflictError } from './store.ts';
+ import type { IncidentStore } from './store.ts';
+ 
+ const DEFAULT_LIMIT = 10;
+@@ -56,10 +57,9 @@ export function createRoutes(store: IncidentStore): Router {
+   });
+ 
+   router.get('/incidents/export.csv', (req, res) => {
+-    const { severity } = parseFilters(req);
+     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+     res.setHeader('Content-Disposition', 'attachment; filename="incidents.csv"');
+-    res.send(toCsv(store.find({ severity })));
++    res.send(toCsv(store.find(parseFilters(req))));
+   });
+ 
+   router.get('/incidents/:id', (req, res) => {
+@@ -87,8 +87,16 @@ export function createRoutes(store: IncidentStore): Router {
+     }
+     try {
+       const updated = store.updateStatus(before.id, status, expectedVersion);
+-      res.json({ ...present(updated), status });
++      res.json(present(updated));
+     } catch (error) {
++      if (error instanceof VersionConflictError) {
++        res.status(409).json({
++          error: 'version_conflict',
++          message: error.message,
++          current: present(error.current),
++        });
++        return;
++      }
+       res.status(400).json({ error: 'update_failed', message: (error as Error).message });
+     }
+   });
+diff --git a/server/src/sla.ts b/server/src/sla.ts
+index 3971938..e6d3c00 100644
+--- a/server/src/sla.ts
++++ b/server/src/sla.ts
+@@ -4,21 +4,14 @@ import type { IncidentRecord, SlaState, SlaStatus } from '../../shared/src/types
+ const MINUTE = 60_000;
+ const AT_RISK_RATIO = 0.25;
+ 
+-/** Parses an ISO timestamp down to second precision. */
+-function toEpoch(iso: string): number {
+-  const [date, time] = iso.slice(0, 19).split('T');
+-  const [year, month, day] = date.split('-').map(Number);
+-  const [hour, minute, second] = time.split(':').map(Number);
+-  return Date.UTC(year, month - 1, day, hour, minute, second);
+-}
+-
+ export function computeSlaStatus(incident: IncidentRecord, now: Date): SlaStatus {
+-  const end = incident.resolvedAt ? toEpoch(incident.resolvedAt) : now.getTime();
+-  const elapsedMinutes = Math.floor((end - toEpoch(incident.createdAt)) / MINUTE);
++  const end = incident.resolvedAt ? Date.parse(incident.resolvedAt) : now.getTime();
++  const wallMinutes = Math.floor((end - Date.parse(incident.createdAt)) / MINUTE);
++  const elapsedMinutes = Math.max(0, wallMinutes - incident.pausedMinutes);
+ 
+   const targetMinutes = SLA_TARGET_MINUTES[incident.severity];
+-  const remainingMinutes = targetMinutes - incident.pausedMinutes - elapsedMinutes;
+-  const breached = remainingMinutes < 0;
++  const remainingMinutes = targetMinutes - elapsedMinutes;
++  const breached = elapsedMinutes > targetMinutes;
+ 
+   let state: SlaState;
+   if (incident.status === 'resolved') state = breached ? 'missed' : 'met';
+diff --git a/server/src/store.ts b/server/src/store.ts
+index 72409a0..b9231c3 100644
+--- a/server/src/store.ts
++++ b/server/src/store.ts
+@@ -13,12 +13,33 @@ export interface RecordPage {
+   nextCursor: string | null;
+ }
+ 
+-export function encodeCursor(record: IncidentRecord): string {
+-  return Buffer.from(record.createdAt, 'utf8').toString('base64url');
++type SortKey = Pick<IncidentRecord, 'createdAt' | 'id'>;
++
++/** Newest first; incidents created at the same instant are ordered by id, descending. */
++function compareNewestFirst(a: SortKey, b: SortKey): number {
++  const byTime = Date.parse(b.createdAt) - Date.parse(a.createdAt);
++  if (byTime !== 0) return byTime;
++  return a.id < b.id ? 1 : a.id > b.id ? -1 : 0;
++}
++
++/** A cursor holds the full sort key of the last incident on a page. */
++export function encodeCursor({ createdAt, id }: SortKey): string {
++  return Buffer.from(JSON.stringify([createdAt, id]), 'utf8').toString('base64url');
+ }
+ 
+-export function decodeCursor(cursor: string): string {
+-  return Buffer.from(cursor, 'base64url').toString('utf8');
++export function decodeCursor(cursor: string): SortKey | null {
++  try {
++    const [createdAt, id] = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8'));
++    return typeof createdAt === 'string' && typeof id === 'string' ? { createdAt, id } : null;
++  } catch {
++    return null;
++  }
++}
++
++export class VersionConflictError extends Error {
++  constructor(readonly current: IncidentRecord) {
++    super(`${current.id} was changed by someone else (now at version ${current.version})`);
++  }
+ }
+ 
+ /** In-memory incident store. State is intentionally reset on every server start. */
+@@ -36,18 +57,18 @@ export class IncidentStore {
+           !needle ||
+           [r.id, r.title, r.service, r.assignee].some((v) => v.toLowerCase().includes(needle)),
+       )
+-      .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
++      .sort(compareNewestFirst);
+   }
+ 
+   page({ limit, cursor, ...filters }: PageRequest): RecordPage {
+     const matches = this.find(filters);
+     let rest = matches;
+     if (cursor) {
+-      const after = Date.parse(decodeCursor(cursor));
+-      rest = matches.filter((r) => Date.parse(r.createdAt) < after);
++      const after = decodeCursor(cursor);
++      rest = after ? matches.filter((r) => compareNewestFirst(r, after) > 0) : [];
+     }
+     const items = rest.slice(0, limit);
+-    const nextCursor = items.length === limit ? encodeCursor(items[items.length - 1]) : null;
++    const nextCursor = rest.length > limit ? encodeCursor(items[items.length - 1]) : null;
+     return { items, total: matches.length, nextCursor };
+   }
+ 
+@@ -59,7 +80,7 @@ export class IncidentStore {
+     const index = this.records.findIndex((r) => r.id === id);
+     const current = this.records[index];
+     if (current.version !== expectedVersion) {
+-      throw new Error(`Version mismatch for ${id}`);
++      throw new VersionConflictError(current);
+     }
+     this.records[index] = {
+       ...current,
+@@ -67,7 +88,7 @@ export class IncidentStore {
+       resolvedAt: status === 'resolved' ? now().toISOString() : null,
+       version: current.version + 1,
+     };
+-    return current;
++    return this.records[index];
+   }
+ 
+   slaDaily(): SlaDay[] {

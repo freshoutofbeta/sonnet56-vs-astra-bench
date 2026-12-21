@@ -1,0 +1,10 @@
+{
+  "id": "gpt-6-3-astra",
+  "kind": "codex",
+  "model": "gpt-6.3-astra",
+  "exit_code": 0,
+  "wall_clock_ms": 781139,
+  "wall_clock_sec": 781.14,
+  "seed_json_modified": false,
+  "finished_at": "2026-12-21T23:08:37+01:00"
+}

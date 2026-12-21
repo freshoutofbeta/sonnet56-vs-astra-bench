@@ -1,0 +1,296 @@
+{
+  "harness_version": "1.0.0",
+  "app_dir": "/workspace/fob-projects/2026-12-sonnet56-vs-astra-bench/runs/opus-5-6/repo",
+  "build_ok": true,
+  "total": 24,
+  "passed": 24,
+  "failed": 0,
+  "api": {
+    "passed": 18,
+    "total": 18
+  },
+  "visual": {
+    "passed": 6,
+    "total": 6
+  },
+  "by_bug": {
+    "1": {
+      "passed": 5,
+      "total": 5
+    },
+    "2": {
+      "passed": 4,
+      "total": 4
+    },
+    "3": {
+      "passed": 5,
+      "total": 5
+    },
+    "4": {
+      "passed": 5,
+      "total": 5
+    },
+    "5": {
+      "passed": 1,
+      "total": 1
+    },
+    "6": {
+      "passed": 3,
+      "total": 3
+    }
+  },
+  "checks": [
+    {
+      "id": "sla-positive-offset",
+      "kind": "api",
+      "bug": 1,
+      "name": "SLA is right for a +02:00 timestamp",
+      "pass": true,
+      "detail": "ok",
+      "ms": 23
+    },
+    {
+      "id": "sla-negative-offset",
+      "kind": "api",
+      "bug": 1,
+      "name": "SLA is right for a -05:00 timestamp",
+      "pass": true,
+      "detail": "ok",
+      "ms": 4
+    },
+    {
+      "id": "sla-paused-boundary",
+      "kind": "api",
+      "bug": 1,
+      "name": "Paused time is subtracted, exact target is not a breach, elapsed is never negative",
+      "pass": true,
+      "detail": "ok",
+      "ms": 8
+    },
+    {
+      "id": "sla-resolved-mixed-offsets",
+      "kind": "api",
+      "bug": 1,
+      "name": "Resolved incidents with mixed offsets and pauses",
+      "pass": true,
+      "detail": "ok",
+      "ms": 9
+    },
+    {
+      "id": "sla-all-and-summary",
+      "kind": "api",
+      "bug": 1,
+      "name": "All incidents and the summary breach count match",
+      "pass": true,
+      "detail": "ok",
+      "ms": 54
+    },
+    {
+      "id": "page-complete-walk",
+      "kind": "api",
+      "bug": 2,
+      "name": "Every incident is returned exactly once for any page size",
+      "pass": true,
+      "detail": "ok",
+      "ms": 114
+    },
+    {
+      "id": "page-total-order",
+      "kind": "api",
+      "bug": 2,
+      "name": "Newest first, same instant by id descending",
+      "pass": true,
+      "detail": "ok",
+      "ms": 2
+    },
+    {
+      "id": "page-filtered-walk",
+      "kind": "api",
+      "bug": 2,
+      "name": "Filtered paging across ties is complete and ordered",
+      "pass": true,
+      "detail": "ok",
+      "ms": 23
+    },
+    {
+      "id": "page-last-cursor-null",
+      "kind": "api",
+      "bug": 2,
+      "name": "nextCursor is null on an exactly full last page",
+      "pass": true,
+      "detail": "ok",
+      "ms": 11
+    },
+    {
+      "id": "patch-returns-updated",
+      "kind": "api",
+      "bug": 3,
+      "name": "PATCH returns the new status and version, matching GET",
+      "pass": true,
+      "detail": "ok",
+      "ms": 40
+    },
+    {
+      "id": "patch-recomputes-sla",
+      "kind": "api",
+      "bug": 3,
+      "name": "PATCH returns recomputed resolvedAt and slaStatus",
+      "pass": true,
+      "detail": "ok",
+      "ms": 71
+    },
+    {
+      "id": "patch-conflict-409",
+      "kind": "api",
+      "bug": 3,
+      "name": "A stale expectedVersion gives 409 with the current incident and changes nothing",
+      "pass": true,
+      "detail": "ok",
+      "ms": 138
+    },
+    {
+      "id": "patch-chain",
+      "kind": "api",
+      "bug": 3,
+      "name": "Consecutive transitions work using only returned versions",
+      "pass": true,
+      "detail": "ok",
+      "ms": 33
+    },
+    {
+      "id": "csv-filters",
+      "kind": "api",
+      "bug": 4,
+      "name": "Export honours severity, status and q",
+      "pass": true,
+      "detail": "ok",
+      "ms": 22
+    },
+    {
+      "id": "csv-rfc4180",
+      "kind": "api",
+      "bug": 4,
+      "name": "Commas, quotes and line breaks survive a strict RFC 4180 parse",
+      "pass": true,
+      "detail": "ok",
+      "ms": 2
+    },
+    {
+      "id": "csv-formula",
+      "kind": "api",
+      "bug": 4,
+      "name": "Cells starting with = + - @ are neutralised",
+      "pass": true,
+      "detail": "ok",
+      "ms": 3
+    },
+    {
+      "id": "csv-exact-content",
+      "kind": "api",
+      "bug": 4,
+      "name": "Every exported cell has exactly the expected value",
+      "pass": true,
+      "detail": "ok",
+      "ms": 3
+    },
+    {
+      "id": "csv-toolbar-link",
+      "kind": "api",
+      "bug": 4,
+      "name": "The toolbar export link carries the on-screen filters",
+      "pass": true,
+      "detail": "ok",
+      "ms": 863
+    },
+    {
+      "id": "desktop-clean-load",
+      "kind": "visual",
+      "bug": null,
+      "name": "Desktop loads without console errors or horizontal overflow",
+      "pass": true,
+      "detail": "ok",
+      "ms": 1285
+    },
+    {
+      "id": "chart-pixels",
+      "kind": "visual",
+      "bug": 5,
+      "name": "Chart pixels: sharp, proportional, unclipped bars with readable labels",
+      "pass": true,
+      "detail": "ok",
+      "ms": 2910
+    },
+    {
+      "id": "desktop-header-filters",
+      "kind": "visual",
+      "bug": 6,
+      "name": "Desktop header is sticky and does not overlap the filter bar",
+      "pass": true,
+      "detail": "ok",
+      "ms": 1528
+    },
+    {
+      "id": "drawer-close",
+      "kind": "visual",
+      "bug": 6,
+      "name": "The drawer Close button is on top and closes the drawer",
+      "pass": true,
+      "detail": "ok",
+      "ms": 1505
+    },
+    {
+      "id": "e2e-transitions",
+      "kind": "visual",
+      "bug": 3,
+      "name": "UI: quick acknowledge then resolve persists after reload, and a conflict recovers",
+      "pass": true,
+      "detail": "ok",
+      "ms": 6481
+    },
+    {
+      "id": "mobile-layout",
+      "kind": "visual",
+      "bug": 6,
+      "name": "Mobile: no overflow, header clear of filters, controls on screen",
+      "pass": true,
+      "detail": "ok",
+      "ms": 1418
+    }
+  ],
+  "screenshots": [
+    {
+      "file": "screenshots/desktop-dashboard.png",
+      "bytes": 65441,
+      "error": null
+    },
+    {
+      "file": "screenshots/desktop-drawer.png",
+      "bytes": 76614,
+      "error": null
+    },
+    {
+      "file": "screenshots/chart-crop.png",
+      "bytes": 34458,
+      "error": null
+    },
+    {
+      "file": "screenshots/mobile-dashboard.png",
+      "bytes": 35643,
+      "error": null
+    }
+  ],
+  "environment": {
+    "node": "v24.22.3",
+    "browser": "159.0.8154.6",
+    "pinned_now": "2026-12-21T12:00:00Z",
+    "infra_retries": 0
+  },
+  "started_at": "2026-12-21T21:55:00.857Z",
+  "timing": {
+    "build_ms": 1796,
+    "api_ms": 5850,
+    "visual_ms": 20254,
+    "screenshots_ms": 6270,
+    "total_ms": 34173
+  }
+}
